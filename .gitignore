@@ -1,0 +1,16 @@
+.env
+.cache/
+__pycache__/
+*.pyc
+*.db
+*.xlsx
+*.csv
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.DS_Store

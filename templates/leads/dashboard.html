@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Dashboard — Lead Finder{% endblock %}
+{% block content %}
+
+<!-- Hero -->
+<div class="page-hero mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3" style="position:relative;z-index:1;">
+    <div>
+      <div class="page-chip"><i class="bi bi-speedometer2"></i> Dashboard</div>
+      <h2>Welcome back, {{ user.username }} 👋</h2>
+      <p>Here's your lead generation overview.</p>
+    </div>
+    <a href="{% url 'leads:new_scan' %}" class="btn btn-lg" style="background:#fff;color:var(--c-primary);font-weight:700;box-shadow:0 4px 20px rgba(0,0,0,.15);">
+      <i class="bi bi-search"></i> New Keyword Search
+    </a>
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <div class="card stat-card stat-primary border-0 h-100">
+      <div class="card-body d-flex align-items-center gap-3 p-4">
+        <div class="stat-icon-wrap"><i class="bi bi-search"></i></div>
+        <div>
+          <div class="stat-value">{{ total_scans }}</div>
+          <div class="stat-label">Total Scans</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="card stat-card stat-success border-0 h-100">
+      <div class="card-body d-flex align-items-center gap-3 p-4">
+        <div class="stat-icon-wrap"><i class="bi bi-people-fill"></i></div>
+        <div>
+          <div class="stat-value">{{ total_leads|intcomma }}</div>
+          <div class="stat-label">Total Leads</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="card stat-card stat-warning border-0 h-100">
+      <div class="card-body d-flex align-items-center gap-3 p-4">
+        <div class="stat-icon-wrap"><i class="bi bi-star-fill"></i></div>
+        <div>
+          <div class="stat-value">{{ total_p1 }}</div>
+          <div class="stat-label">P1 Priority</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="card stat-card stat-info border-0 h-100">
+      <div class="card-body d-flex align-items-center gap-3 p-4">
+        <div class="stat-icon-wrap"><i class="bi bi-envelope-check-fill"></i></div>
+        <div>
+          <div class="stat-value">{{ total_with_email }}</div>
+          <div class="stat-label">With Email</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Scans Table -->
+<div class="card border-0">
+  <div class="card-header d-flex align-items-center gap-2">
+    <i class="bi bi-clock-history" style="color:var(--c-primary);"></i>
+    <span>Recent Scans</span>
+    <span class="badge ms-1" style="background:var(--c-surface3);color:var(--c-text-muted);">{{ total_scans }}</span>
+    <a href="{% url 'leads:new_scan' %}" class="btn btn-primary btn-sm ms-auto">
+      <i class="bi bi-plus"></i> New Scan
+    </a>
+  </div>
+  <div class="card-body p-0">
+    {% if scans %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th style="width:70px;">Scan #</th>
+            <th>Keywords</th>
+            <th style="width:100px;">Status</th>
+            <th class="text-center" style="width:65px;">Leads</th>
+            <th class="text-center" style="width:55px;">P1</th>
+            <th class="text-center" style="width:75px;">Emails</th>
+            <th style="width:140px;">Created</th>
+            <th style="width:75px;" class="text-center">View</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for scan in scans %}
+          <tr>
+            <td>
+              <span class="fw-bold" style="color:var(--c-primary);">#{{ scan.scan_number|default:forloop.counter }}</span>
+            </td>
+            <td>
+              {% for k in scan.keywords.all|slice:":3" %}
+              <span class="badge me-1" style="background:var(--c-surface3);color:var(--c-text-sub);border:1px solid var(--c-border);">{{ k.keyword }}</span>
+              {% endfor %}
+              {% if scan.keywords.count > 3 %}
+              <span class="text-muted small">+{{ scan.keywords.count|add:"-3" }}</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if scan.status == "completed" %}<span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Done</span>
+              {% elif scan.status == "running" %}<span class="badge bg-primary"><i class="bi bi-arrow-repeat spin me-1"></i>Running</span>
+              {% elif scan.status == "failed" %}<span class="badge bg-danger"><i class="bi bi-x-circle me-1"></i>Failed</span>
+              {% else %}<span class="badge bg-secondary">Pending</span>{% endif %}
+            </td>
+            <td class="text-center fw-bold">{{ scan.lead_count }}</td>
+            <td class="text-center">
+              {% if scan.p1_count %}<span class="badge bg-success">{{ scan.p1_count }}</span>
+              {% else %}<span class="text-muted">—</span>{% endif %}
+            </td>
+            <td class="text-center">
+              {% if scan.email_count %}<span class="badge bg-info text-dark">{{ scan.email_count }}</span>
+              {% else %}<span class="text-muted">—</span>{% endif %}
+            </td>
+            <td class="small" style="color:var(--c-text-muted);">{{ scan.created_at|timesince }} ago</td>
+            <td class="text-center">
+              <a href="{% url 'leads:scan_detail' scan.id %}" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-eye"></i>
+              </a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="text-center py-5 px-3">
+      <div style="width:72px;height:72px;background:var(--c-surface3);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 1rem;font-size:1.8rem;color:var(--c-text-faint);">
+        <i class="bi bi-inbox"></i>
+      </div>
+      <h5 style="color:var(--c-text-muted);">No scans yet</h5>
+      <p class="small" style="color:var(--c-text-faint);">Search by keywords to discover leads and their contact emails.</p>
+      <a href="{% url 'leads:new_scan' %}" class="btn btn-primary mt-1">
+        <i class="bi bi-search"></i> Start First Search
+      </a>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

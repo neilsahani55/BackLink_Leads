@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Admin — All Scans{% endblock %}
+{% block content %}
+
+<div class="page-hero mb-4" style="background:linear-gradient(135deg,#1a0050 0%,#2d0068 50%,#1e1b4b 100%);">
+  <div style="position:relative;z-index:1;">
+    <nav aria-label="breadcrumb" class="mb-1"><ol class="breadcrumb mb-0" style="--bs-breadcrumb-divider-color:rgba(255,255,255,.4);">
+      <li class="breadcrumb-item"><a href="{% url 'admin_overview' %}" style="color:rgba(255,255,255,.7);">Admin Panel</a></li>
+      <li class="breadcrumb-item active" style="color:rgba(255,255,255,.5);">All Scans</li>
+    </ol></nav>
+    <div class="page-chip" style="background:rgba(251,191,36,.15);color:#fbbf24;border-color:rgba(251,191,36,.3);"><i class="bi bi-search"></i> Scans</div>
+    <h2>All Scans</h2>
+  </div>
+</div>
+
+<!-- Filters -->
+<form method="get" class="mb-4">
+    <div class="card border-0">
+        <div class="card-body py-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-sm-4 col-md-3">
+                    <label class="form-label small">Filter by username</label>
+                    <input type="text" name="user" value="{{ user_filter }}" class="form-control form-control-sm" placeholder="Username…">
+                </div>
+                <div class="col-sm-4 col-md-3">
+                    <label class="form-label small">Status</label>
+                    <select name="status" class="form-select form-select-sm">
+                        <option value="">All statuses</option>
+                        {% for val, label in status_choices %}
+                        <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-sm-4 col-md-auto">
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-funnel me-1"></i>Filter</button>
+                    {% if status_filter or user_filter %}<a href="{% url 'admin_scans' %}" class="btn btn-sm btn-outline-danger ms-1"><i class="bi bi-x"></i> Clear</a>{% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="card border-0">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th style="width:80px;">Scan #</th>
+                    <th style="width:110px;">User</th>
+                    <th>Keywords</th>
+                    <th class="text-center" style="width:70px;">Leads</th>
+                    <th style="width:130px;">Created</th>
+                    <th style="width:90px;">Status</th>
+                    <th style="width:130px;">Progress</th>
+                    <th style="width:50px;"></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for scan in page_obj %}
+                <tr>
+                    <td>
+                        <strong class="text-primary">#{{ scan.scan_number|default:scan.id }}</strong>
+                        <div class="text-muted" style="font-size:.68rem;">DB:{{ scan.id }}</div>
+                    </td>
+                    <td>
+                        {% if scan.user %}
+                        <a href="{% url 'admin_user_detail' scan.user.id %}" class="text-decoration-none small fw-semibold">{{ scan.user.username }}</a>
+                        {% else %}<span class="text-muted small">—</span>{% endif %}
+                    </td>
+                    <td class="small text-muted">{{ scan.keywords_display|truncatechars:40 }}</td>
+                    <td class="text-center fw-semibold">{{ scan.lead_count }}</td>
+                    <td class="small text-muted">{{ scan.created_at|date:"M d, Y H:i" }}</td>
+                    <td>
+                        {% if scan.status == "completed" %}<span class="badge bg-success">Done</span>
+                        {% elif scan.status == "running" %}<span class="badge bg-info">Running</span>
+                        {% elif scan.status == "failed" %}<span class="badge bg-danger">Failed</span>
+                        {% else %}<span class="badge bg-secondary">Pending</span>{% endif %}
+                    </td>
+                    <td>
+                        {% if scan.status == "running" %}
+                        <div class="progress" style="height:5px;">
+                            <div class="progress-bar" style="width:{{ scan.progress_percent }}%"></div>
+                        </div>
+                        <div class="small text-muted mt-1">{{ scan.progress_percent }}%</div>
+                        {% else %}
+                        <span class="small text-muted">{{ scan.progress_message|truncatechars:35 }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="{% url 'leads:scan_detail' scan.id %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center text-muted py-4">No scans found</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.has_other_pages %}
+    <div class="card-footer d-flex justify-content-center py-3">
+        <nav><ul class="pagination pagination-sm mb-0">
+            {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&status={{ status_filter }}&user={{ user_filter }}">‹ Prev</a></li>{% endif %}
+            <li class="page-item disabled"><a class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</a></li>
+            {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&status={{ status_filter }}&user={{ user_filter }}">Next ›</a></li>{% endif %}
+        </ul></nav>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

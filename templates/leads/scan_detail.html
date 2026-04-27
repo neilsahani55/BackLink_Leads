@@ -1,0 +1,549 @@
+{% extends "base.html" %}
+{% load lead_extras %}
+{% load humanize %}
+
+{% block main_container %}container-fluid px-3 px-lg-4{% endblock %}
+
+{% block title %}Scan #{{ scan.scan_number|default:scan.id }} - Lead Finder{% endblock %}
+
+{% block content %}
+<div class="page-hero mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3" style="position:relative;z-index:1;">
+    <div>
+      <div class="page-chip"><i class="bi bi-search"></i> Scan Results</div>
+      <h2>Scan #{{ scan.scan_number|default:scan.id }}</h2>
+      <p>Created {{ scan.created_at|timesince }} ago &mdash; {{ scan.keywords_display|truncatechars:60 }}</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap" style="position:relative;z-index:1;">
+        {% if scan.status == "completed" %}
+        <a href="{% url 'leads:export_xlsx' scan.id %}" class="btn btn-sm hero-btn"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+        <a href="{% url 'leads:export_csv' scan.id %}" class="btn btn-sm hero-btn-ghost"><i class="bi bi-filetype-csv"></i> CSV</a>
+        <button class="btn btn-sm hero-btn-ghost" onclick="copyEmails()"><i class="bi bi-clipboard"></i> Copy Emails</button>
+        {% if untouched_count > 0 %}
+        <form method="post" action="{% url 'leads:resume_scan' scan.id %}" style="display:inline;"
+              onsubmit="return confirm('Resume enrichment for {{ untouched_count }} leads that were never processed?\n\nThis will run for up to 90 minutes in the background.');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm hero-btn-warning" title="{{ untouched_count }} leads were never enriched">
+                <i class="bi bi-play-circle"></i> Resume <span class="badge bg-dark ms-1">{{ untouched_count }}</span>
+            </button>
+        </form>
+        {% endif %}
+        <form method="post" action="{% url 'leads:reenrich_missing' scan.id %}" style="display:inline;" onsubmit="return confirm('Re-run enrichment on leads missing business name/email?');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm hero-btn-warning"><i class="bi bi-arrow-clockwise"></i> Re-enrich Missing</button>
+        </form>
+        <a href="{% url 'leads:lead_list' scan.id %}" class="btn btn-sm hero-btn"><i class="bi bi-funnel"></i> Filter</a>
+        {% endif %}
+        <form method="post" action="{% url 'leads:delete_scan' scan.id %}" onsubmit="return confirm('Delete?');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm hero-btn-danger"><i class="bi bi-trash"></i></button>
+        </form>
+    </div>
+  </div>
+</div>
+
+<div class="mb-3">
+    <strong>Keywords:</strong>
+    {% for k in keywords %}<span class="badge bg-primary fs-6 me-1">{{ k.keyword }}</span>{% endfor %}
+</div>
+
+{% if scan.status == "running" or scan.status == "pending" %}
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <div class="d-flex justify-content-between mb-2">
+            <h5 class="mb-0"><i class="bi bi-arrow-repeat spin me-2"></i><span id="status-text">{{ scan.progress_message|default:"Starting..." }}</span></h5>
+            <span class="badge bg-primary fs-6">{{ scan.status|title }}</span>
+        </div>
+        <div class="progress" style="height: 24px;">
+            <div class="progress-bar progress-bar-striped progress-bar-animated" id="progress-bar" style="width:{{ scan.progress_percent }}%">
+                <span id="progress-pct">{{ scan.progress_percent }}%</span>
+            </div>
+        </div>
+        <p class="text-muted mt-2 mb-0">Leads: <strong id="leads-count">{{ scan.total_leads_found }}</strong></p>
+    </div>
+</div>
+{% endif %}
+
+{% if scan.status == "completed" %}
+<div class="alert alert-success alert-dismissible fade show mb-4 d-flex align-items-center gap-2">
+    <i class="bi bi-check-circle-fill flex-shrink-0"></i>
+    <span><strong>Done!</strong> {{ scan.progress_message }}</span>
+    <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
+</div>
+{% elif scan.status == "failed" %}
+<div class="alert alert-danger alert-dismissible fade show mb-4 d-flex align-items-center gap-2">
+    <i class="bi bi-x-circle-fill flex-shrink-0"></i>
+    <span><strong>Failed.</strong> {{ scan.progress_message }}</span>
+    <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+
+<!-- Re-enrich / Resume progress -->
+{% if scan.reenrich_status == "running" %}
+<div class="alert alert-info mb-4" id="reenrich-banner">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <div><i class="bi bi-arrow-repeat spin me-2"></i>
+            <strong>{% if "Resuming" in scan.reenrich_message %}Resuming scan...{% else %}Re-enriching missing leads...{% endif %}</strong>
+        </div>
+        <span class="badge bg-info"><span id="reenrich-pct">{{ scan.reenrich_progress }}</span>%</span>
+    </div>
+    <div class="progress" style="height: 14px;">
+        <div class="progress-bar progress-bar-striped progress-bar-animated" id="reenrich-bar" style="width:{{ scan.reenrich_progress }}%"></div>
+    </div>
+    <small class="mt-1 d-block" id="reenrich-msg">{{ scan.reenrich_message|default:"Starting..." }}</small>
+</div>
+{% elif scan.reenrich_status == "completed" and scan.reenrich_stats %}
+<div class="alert alert-success alert-dismissible fade show mb-4 d-flex align-items-center gap-2">
+    <i class="bi bi-check-circle flex-shrink-0"></i>
+    <span>
+    {% if scan.reenrich_stats.still_untouched and scan.reenrich_stats.still_untouched > 0 %}
+        Partial resume done: <strong>+{{ scan.reenrich_stats.emails_added|default:0 }}</strong> emails,
+        <strong>+{{ scan.reenrich_stats.contacts_added|default:0 }}</strong> contacts —
+        <strong>{{ scan.reenrich_stats.still_untouched }}</strong> leads still untouched. Click <strong>Resume Scan</strong> again to continue.
+    {% else %}
+        Done: <strong>+{{ scan.reenrich_stats.emails_added|default:0 }}</strong> emails,
+        <strong>+{{ scan.reenrich_stats.contacts_added|default:0 }}</strong> contacts
+    {% endif %}
+    </span>
+    <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
+</div>
+{% elif scan.reenrich_status == "failed" %}
+<div class="alert alert-warning alert-dismissible fade show mb-4 d-flex align-items-center gap-2">
+    <i class="bi bi-exclamation-triangle flex-shrink-0"></i>
+    <span>{{ scan.reenrich_message }}{% if untouched_count > 0 %} — Click <strong>Resume Scan</strong> to try again.{% endif %}</span>
+    <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+
+<!-- Reset button for stuck scans -->
+{% if scan.status == "running" and not scan.completed_at %}
+<div class="alert alert-warning alert-dismissible fade show d-flex justify-content-between align-items-center mb-4">
+    <div><i class="bi bi-exclamation-triangle me-2"></i>Scan appears stuck. If it hasn't progressed in a few minutes, you can force reset:</div>
+    <form method="post" action="{% url 'leads:reset_scan' scan.id %}" onsubmit="return confirm('Mark scan as completed?');">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-warning">Force Reset</button>
+    </form>
+</div>
+{% endif %}
+
+{% if leads %}
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-2"><div class="card border-0 text-center scan-stat-card"><div class="card-body py-2"><h4 class="mb-0" style="color:var(--c-text);">{{ leads|length }}</h4><small class="text-muted">Total</small></div></div></div>
+    <div class="col-6 col-md-2"><div class="card border-0 text-center scan-stat-card"><div class="card-body py-2"><h4 class="mb-0" style="color:var(--c-success);">{{ p1_count }}</h4><small class="text-muted">P1</small></div></div></div>
+    <div class="col-6 col-md-2"><div class="card border-0 text-center scan-stat-card"><div class="card-body py-2"><h4 class="mb-0" style="color:var(--c-info);">{{ email_count }}</h4><small class="text-muted">Emails</small></div></div></div>
+    <div class="col-6 col-md-2"><div class="card border-0 text-center scan-stat-card"><div class="card-body py-2"><h4 class="mb-0" style="color:var(--c-primary);">{{ linkedin_count }}</h4><small class="text-muted">LinkedIn</small></div></div></div>
+    <div class="col-6 col-md-2"><div class="card border-0 text-center scan-stat-card" style="border-left:3px solid var(--c-success) !important;"><div class="card-body py-2"><h4 class="mb-0" style="color:var(--c-success);">{{ fresh_count }}</h4><small class="text-muted">New Leads</small></div></div></div>
+    <div class="col-6 col-md-2"><div class="card border-0 text-center scan-stat-card" style="border-left:3px solid var(--c-warning) !important;"><div class="card-body py-2"><h4 class="mb-0" style="color:var(--c-warning);">{{ repeat_count }}</h4><small class="text-muted">Repeated</small></div></div></div>
+</div>
+
+<!-- BULK ACTION BAR -->
+<form method="post" action="{% url 'leads:bulk_update' scan.id %}" id="bulk-form">
+    {% csrf_token %}
+    <div class="card border-0 shadow-sm mb-3" id="bulk-bar" style="display:none;">
+        <div class="card-body py-2 d-flex align-items-center gap-2 flex-wrap">
+            <strong class="me-2"><span id="bulk-count">0</span> selected</strong>
+            <select name="outreach_status" class="form-select form-select-sm" style="max-width:180px;">
+                <option value="">Set outreach status...</option>
+                {% with Lead=leads.0 %}
+                {% for val, label in Lead.OUTREACH_STATUS_CHOICES %}
+                <option value="{{ val }}">{{ label }}</option>
+                {% endfor %}
+                {% endwith %}
+            </select>
+            <input type="text" name="outreach_notes" class="form-control form-control-sm" placeholder="Note (optional)" style="max-width:280px;">
+            <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-check-lg me-1"></i>Apply</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="clearSelection()">Clear</button>
+        </div>
+    </div>
+
+<!-- LEADS TABLE -->
+<div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover table-sm align-middle mb-0 leads-table">
+                <colgroup>
+                    <col style="width:2%">   <!-- checkbox -->
+                    <col style="width:6%">   <!-- priority+score -->
+                    <col style="width:18%">  <!-- business -->
+                    <col style="width:14%">  <!-- general email -->
+                    <col style="width:10%">  <!-- all emails -->
+                    <col style="width:10%">  <!-- phone -->
+                    <col style="width:17%">  <!-- sales contacts -->
+                    <col style="width:9%">   <!-- keyword -->
+                    <col style="width:10%">  <!-- outreach -->
+                    <col style="width:4%">   <!-- actions -->
+                </colgroup>
+                <thead class="table-light">
+                    <tr>
+                        <th><input type="checkbox" id="select-all" class="form-check-input"></th>
+                        <th>P / Score</th>
+                        <th>Business</th>
+                        <th>General Email</th>
+                        <th>All Emails</th>
+                        <th>Phone</th>
+                        <th>Sales Contacts</th>
+                        <th>Keyword</th>
+                        <th>Outreach</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for lead in leads %}
+                    {% if lead.is_repeat %}
+                    {% ifchanged lead.is_repeat %}
+                    <tr class="repeat-separator">
+                        <td colspan="10" class="py-1 px-2">
+                            <i class="bi bi-arrow-repeat me-1"></i>Already seen in a previous scan &mdash; {{ repeat_count }} repeated lead{{ repeat_count|pluralize }}
+                        </td>
+                    </tr>
+                    {% endifchanged %}
+                    {% endif %}
+                    <tr data-lead-id="{{ lead.id }}" {% if lead.is_repeat %}style="opacity:.72;"{% endif %}>
+                        <td><input type="checkbox" name="lead_ids" value="{{ lead.id }}" class="form-check-input lead-checkbox"></td>
+                        <td>
+                            <span class="badge {{ lead.priority|priority_badge }}">{{ lead.priority }}</span>
+                            <div class="text-muted" style="font-size:0.72rem;">{{ lead.relevance_score }}</div>
+                        </td>
+                        <td style="overflow:hidden;">
+                            <a href="javascript:showLead({{ lead.id }})" class="text-decoration-none text-body fw-semibold d-block text-truncate" title="{{ lead.business_name|default:lead.domain }}">
+                                {{ lead.business_name|default:lead.domain|truncatechars:32 }}
+                            </a>
+                            {% if lead.is_repeat %}<span class="badge bg-warning text-dark" style="font-size:0.6rem;">Repeat</span>{% endif %}
+                            <a href="https://{{ lead.domain }}" target="_blank" class="text-decoration-none text-muted d-block text-truncate" style="font-size:0.72rem;" title="{{ lead.domain }}">
+                                {{ lead.domain }} <i class="bi bi-box-arrow-up-right"></i>
+                            </a>
+                            {% if lead.linkedin_url %}<a href="{{ lead.linkedin_url }}" target="_blank" title="LinkedIn"><i class="bi bi-linkedin text-primary"></i></a>{% endif %}
+                        </td>
+                        <td style="overflow:hidden;">
+                            {% if lead.verified_email %}
+                            <a href="mailto:{{ lead.verified_email }}" class="text-decoration-none d-block text-truncate" title="{{ lead.verified_email }}">
+                                <i class="bi bi-envelope-fill text-success"></i> {{ lead.verified_email }}
+                            </a>
+                            {% if lead.email_status == "verified" %}<span class="badge bg-success" style="font-size:0.6rem;">V</span>
+                            {% elif lead.email_status == "likely_valid" %}<span class="badge bg-info" style="font-size:0.6rem;">~</span>
+                            {% endif %}
+                            {% else %}
+                            <span class="text-muted">-</span>
+                            <button class="btn btn-sm btn-link p-0 ms-1" title="Retry finding email" onclick="reenrichLead({{ lead.id }}, this)"><i class="bi bi-arrow-clockwise"></i></button>
+                            {% endif %}
+                            {% if lead.contact_form_url %}<a href="{{ lead.contact_form_url }}" target="_blank" class="text-muted" title="Contact form"><i class="bi bi-envelope-paper"></i></a>{% endif %}
+                        </td>
+                        <td style="overflow:hidden;">
+                            {% with lead.all_emails_json|parse_json as emails %}
+                            {% if emails %}
+                            <span class="badge bg-secondary" title="{% for e in emails %}{{ e.email }}&#10;{% endfor %}"><i class="bi bi-envelope me-1"></i>{{ emails|length }}</span>
+                            <div class="text-truncate" style="font-size:0.72rem;" title="{{ emails.0.email }}">{{ emails.0.email }}</div>
+                            {% else %}<span class="text-muted">-</span>{% endif %}
+                            {% endwith %}
+                        </td>
+                        <td style="overflow:hidden;">
+                            {% if lead.phone %}
+                            <a href="tel:{{ lead.phone }}" class="text-decoration-none d-block text-truncate" title="{{ lead.phone }}">
+                                <i class="bi bi-telephone-fill text-success"></i> {{ lead.phone }}
+                            </a>
+                            {% else %}
+                            <span class="text-muted">-</span>
+                            <button class="btn btn-sm btn-link p-0 ms-1" title="Retry finding phone" onclick="reenrichLead({{ lead.id }}, this)"><i class="bi bi-telephone"></i></button>
+                            {% endif %}
+                        </td>
+                        <td style="overflow:hidden;">
+                            {% with lead.contacts.all as contacts %}
+                            {% if contacts %}
+                            <span class="badge bg-info text-dark"><i class="bi bi-people me-1"></i>{{ contacts|length }}</span>
+                            {% for person in contacts|slice:":2" %}
+                            <div class="text-truncate" style="font-size:0.72rem;" title="{{ person.name }}{% if person.title %} — {{ person.title }}{% endif %}">
+                                <strong>{{ person.name|truncatechars:18 }}</strong>{% if person.email %} <i class="bi bi-envelope text-success"></i>{% endif %}
+                            </div>
+                            {% endfor %}
+                            {% if contacts|length > 2 %}<a href="javascript:showLead({{ lead.id }})" style="font-size:0.72rem;">+{{ contacts|length|add:"-2" }} more</a>{% endif %}
+                            {% else %}
+                            <span class="text-muted">-</span>
+                            <button class="btn btn-sm btn-link p-0 ms-1" title="Retry finding sales contacts" onclick="reenrichLead({{ lead.id }}, this)"><i class="bi bi-people"></i></button>
+                            {% endif %}
+                            {% endwith %}
+                        </td>
+                        <td style="overflow:hidden;">
+                            <span class="badge bg-light text-dark border text-truncate d-block" title="{{ lead.matched_keyword }}">{{ lead.matched_keyword|truncatechars:14 }}</span>
+                        </td>
+                        <td>
+                            <select class="form-select form-select-sm outreach-select" data-lead-id="{{ lead.id }}" style="font-size:0.75rem;padding:2px 4px;">
+                                {% for val, label in lead.OUTREACH_STATUS_CHOICES %}
+                                <option value="{{ val }}" {% if lead.outreach_status == val %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        <td>
+                            <button type="button" class="btn btn-sm btn-outline-primary p-1" onclick="showLead({{ lead.id }})" title="View details"><i class="bi bi-eye"></i></button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</form>
+{% endif %}
+
+<!-- LEAD DETAIL MODAL -->
+<div class="modal fade" id="leadModal" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Lead Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="lead-modal-body">
+                <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+{% if scan.status == "running" or scan.status == "pending" %}
+<script>
+(function(){
+    const url="{% url 'leads:scan_status' scan.id %}";
+    const iv=setInterval(async()=>{
+        try{
+            const r=await fetch(url);const d=await r.json();
+            document.getElementById('status-text').textContent=d.progress_message||'Working...';
+            document.getElementById('progress-pct').textContent=d.progress_percent+'%';
+            document.getElementById('leads-count').textContent=d.total_leads_found;
+            document.getElementById('progress-bar').style.width=d.progress_percent+'%';
+            if(d.status==='completed'||d.status==='failed'){clearInterval(iv);location.reload();}
+        }catch(e){}
+    },2000);
+})();
+</script>
+{% endif %}
+
+{% if scan.reenrich_status == "running" %}
+<script>
+// Poll re-enrich progress (separate from main scan)
+(function(){
+    const url="{% url 'leads:scan_status' scan.id %}";
+    const iv=setInterval(async()=>{
+        try{
+            const r=await fetch(url);const d=await r.json();
+            const msgEl=document.getElementById('reenrich-msg');
+            const pctEl=document.getElementById('reenrich-pct');
+            const barEl=document.getElementById('reenrich-bar');
+            if(msgEl)msgEl.textContent=d.reenrich_message||'Working...';
+            if(pctEl)pctEl.textContent=d.reenrich_progress;
+            if(barEl)barEl.style.width=d.reenrich_progress+'%';
+            if(d.reenrich_status==='completed'||d.reenrich_status==='failed'){clearInterval(iv);location.reload();}
+        }catch(e){}
+    },3000);
+})();
+</script>
+{% endif %}
+<script>
+const CSRF = '{{ csrf_token }}';
+
+// Inline outreach update
+document.querySelectorAll('.outreach-select').forEach(sel => {
+    sel.addEventListener('change', async function() {
+        const fd = new FormData();
+        fd.append('outreach_status', this.value);
+        fd.append('csrfmiddlewaretoken', CSRF);
+        await fetch(`/lead/${this.dataset.leadId}/outreach/`, {
+            method: 'POST', body: fd,
+            headers: {'X-Requested-With': 'XMLHttpRequest'}
+        });
+    });
+});
+
+// Copy emails
+async function copyEmails() {
+    try {
+        const r = await fetch('{% url "leads:copy_emails" scan.id %}');
+        const t = await r.text();
+        if (!t.trim()) { alert('No emails found.'); return; }
+        await navigator.clipboard.writeText(t);
+        alert('Copied ' + t.split('\n').length + ' emails to clipboard!');
+    } catch (e) { alert('Failed: ' + e); }
+}
+
+// Bulk selection
+const bulkBar = document.getElementById('bulk-bar');
+const bulkCount = document.getElementById('bulk-count');
+const selectAll = document.getElementById('select-all');
+
+function updateBulkBar() {
+    const checked = document.querySelectorAll('.lead-checkbox:checked').length;
+    bulkCount.textContent = checked;
+    bulkBar.style.display = checked > 0 ? 'block' : 'none';
+}
+
+function clearSelection() {
+    document.querySelectorAll('.lead-checkbox').forEach(cb => cb.checked = false);
+    selectAll.checked = false;
+    updateBulkBar();
+}
+
+if (selectAll) {
+    selectAll.addEventListener('change', function() {
+        document.querySelectorAll('.lead-checkbox').forEach(cb => cb.checked = this.checked);
+        updateBulkBar();
+    });
+}
+document.querySelectorAll('.lead-checkbox').forEach(cb => {
+    cb.addEventListener('change', updateBulkBar);
+});
+
+// Re-enrich a lead (email + phone + sales contacts)
+async function reenrichLead(leadId, btn) {
+    btn.disabled = true;
+    const origIcon = btn.innerHTML;
+    btn.innerHTML = '<i class="bi bi-arrow-repeat spin"></i>';
+    const fd = new FormData();
+    fd.append('csrfmiddlewaretoken', CSRF);
+    try {
+        const r = await fetch(`/lead/${leadId}/reenrich/`, {
+            method: 'POST', body: fd,
+            headers: {'X-Requested-With': 'XMLHttpRequest'}
+        });
+        const d = await r.json();
+        if (d.ok) {
+            const parts = [];
+            if (d.email) parts.push('Email: ' + d.email);
+            if (d.phone) parts.push('Phone: ' + d.phone);
+            if (d.contacts_count > 0) parts.push('Contacts: ' + d.contacts_count);
+            const msg = parts.length ? parts.join(' | ') : 'No new data found';
+            showToast(msg, parts.length ? 'success' : 'warning');
+            location.reload();
+        } else {
+            showToast('Failed: ' + (d.error || 'unknown'), 'danger');
+            btn.disabled = false;
+            btn.innerHTML = origIcon;
+        }
+    } catch (e) {
+        showToast('Error: ' + e, 'danger');
+        btn.disabled = false;
+        btn.innerHTML = origIcon;
+    }
+}
+
+function showToast(msg, type) {
+    const t = document.createElement('div');
+    t.className = `alert alert-${type} alert-dismissible position-fixed bottom-0 end-0 m-3 shadow`;
+    t.style.zIndex = 9999;
+    t.innerHTML = `${msg}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>`;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 5000);
+}
+
+// Show lead detail modal
+async function showLead(leadId) {
+    const modal = new bootstrap.Modal(document.getElementById('leadModal'));
+    const body = document.getElementById('lead-modal-body');
+    body.innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
+    modal.show();
+
+    try {
+        const r = await fetch(`/lead/${leadId}/detail/`);
+        const d = await r.json();
+        body.innerHTML = renderLeadDetail(d);
+    } catch (e) {
+        body.innerHTML = '<div class="alert alert-danger">Failed to load: ' + e + '</div>';
+    }
+}
+
+function renderLeadDetail(d) {
+    let html = `
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h4>${escapeHtml(d.business_name || d.domain)}</h4>
+                <p class="text-muted mb-1"><a href="https://${d.domain}" target="_blank">${d.domain}</a></p>
+                ${d.business_description ? `<p class="fst-italic text-muted small">${escapeHtml(d.business_description)}</p>` : ''}
+            </div>
+            <div class="text-end">
+                <span class="badge ${d.priority === 'P1' ? 'bg-success' : d.priority === 'P2' ? 'bg-warning text-dark' : 'bg-danger'} fs-6">${d.priority}</span>
+                <div class="mt-1"><strong>Score: ${d.relevance_score}</strong></div>
+            </div>
+        </div>
+        <hr>
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">
+                <h6><i class="bi bi-envelope-fill me-1"></i>Primary Email</h6>
+                ${d.verified_email
+                    ? `<p class="mb-1"><a href="mailto:${d.verified_email}">${d.verified_email}</a> <span class="badge bg-secondary badge-sm">${d.email_status}</span></p>
+                       <small class="text-muted">Source: ${escapeHtml(d.email_source || '-')}</small>`
+                    : '<p class="text-muted">No email found</p>'}
+            </div>
+            <div class="col-md-6">
+                <h6><i class="bi bi-link-45deg me-1"></i>Other Channels</h6>
+                ${d.phone ? `<p class="mb-1"><a href="tel:${d.phone}"><i class="bi bi-telephone-fill text-success"></i> ${escapeHtml(d.phone)}</a>${d.phone_source ? ` <small class="text-muted">(${escapeHtml(d.phone_source)})</small>` : ''}</p>` : ''}
+                ${d.linkedin_url ? `<p class="mb-1"><a href="${d.linkedin_url}" target="_blank"><i class="bi bi-linkedin"></i> Company LinkedIn</a></p>` : ''}
+                ${d.contact_form_url ? `<p class="mb-1"><a href="${d.contact_form_url}" target="_blank"><i class="bi bi-envelope-paper"></i> Contact form</a></p>` : ''}
+                ${!d.phone && !d.linkedin_url && !d.contact_form_url ? '<p class="text-muted">None</p>' : ''}
+            </div>
+        </div>
+    `;
+
+    // All emails
+    if (d.all_emails && d.all_emails.length > 0) {
+        html += `<hr><h6><i class="bi bi-envelope me-1"></i>All Emails Found (${d.all_emails.length})</h6>`;
+        html += '<table class="table table-sm"><thead><tr><th>Email</th><th>Score</th><th>Source</th></tr></thead><tbody>';
+        for (const e of d.all_emails) {
+            html += `<tr><td><a href="mailto:${e.email}">${e.email}</a></td><td>${e.score}</td><td><small>${escapeHtml(e.source || '')}</small></td></tr>`;
+        }
+        html += '</tbody></table>';
+    }
+
+    // Contacts
+    if (d.contacts && d.contacts.length > 0) {
+        html += `<hr><h6><i class="bi bi-people me-1"></i>Sales Contacts (${d.contacts.length})</h6>`;
+        html += '<table class="table table-sm"><thead><tr><th>Name</th><th>Title</th><th>Role</th><th>Email</th><th>Phone</th><th>LinkedIn</th></tr></thead><tbody>';
+        for (const c of d.contacts) {
+            html += `<tr>
+                <td><strong>${escapeHtml(c.name || '-')}</strong></td>
+                <td>${escapeHtml(c.title || '-')}</td>
+                <td><span class="badge bg-secondary badge-sm">${escapeHtml(c.role_category)}</span></td>
+                <td>${c.email ? `<a href="mailto:${c.email}">${c.email}</a>` : '-'}</td>
+                <td>${c.phone ? `<a href="tel:${c.phone}"><i class="bi bi-telephone-fill"></i> ${escapeHtml(c.phone)}</a>` : '-'}</td>
+                <td>${c.linkedin_url ? `<a href="${c.linkedin_url}" target="_blank"><i class="bi bi-linkedin"></i></a>` : '-'}</td>
+            </tr>`;
+        }
+        html += '</tbody></table>';
+    }
+
+    // Outreach history
+    html += `<hr><h6><i class="bi bi-clock-history me-1"></i>Outreach History</h6>`;
+    html += `<p><strong>Status:</strong> ${d.outreach_status} ${d.outreach_notes ? '— <em>' + escapeHtml(d.outreach_notes) + '</em>' : ''}</p>`;
+    if (d.history && d.history.length > 0) {
+        html += '<ul class="list-group list-group-flush small">';
+        for (const h of d.history) {
+            html += `<li class="list-group-item">
+                <strong>${new Date(h.timestamp).toLocaleString()}</strong> —
+                ${h.previous_status || 'new'} → <strong>${h.new_status}</strong>
+                ${h.note ? ' (' + escapeHtml(h.note) + ')' : ''}
+                <span class="text-muted"> by ${escapeHtml(h.actor)}</span>
+            </li>`;
+        }
+        html += '</ul>';
+    } else {
+        html += '<p class="text-muted small">No history yet</p>';
+    }
+
+    // Match context
+    html += `<hr><h6><i class="bi bi-info-circle me-1"></i>Discovery Context</h6>
+        <p class="mb-1"><strong>Matched keyword:</strong> ${escapeHtml(d.matched_keyword || '-')}</p>
+        <p class="mb-1"><strong>Domain type:</strong> ${escapeHtml(d.domain_type || '-')}</p>
+        <p class="mb-1"><strong>Content type:</strong> ${escapeHtml(d.lead_type || '-')}</p>
+        ${d.page_url ? `<p class="mb-1"><strong>Source page:</strong> <a href="${d.page_url}" target="_blank">${escapeHtml(d.page_title || d.page_url)}</a></p>` : ''}
+    `;
+
+    return html;
+}
+
+function escapeHtml(s) {
+    if (s == null) return '';
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+</script>
+{% endblock %}

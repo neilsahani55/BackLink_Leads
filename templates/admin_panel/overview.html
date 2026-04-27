@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Admin Panel — Overview{% endblock %}
+{% block content %}
+
+<!-- Hero -->
+<div class="page-hero mb-4" style="background:linear-gradient(135deg,#1a0050 0%,#2d0068 50%,#1e1b4b 100%);">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3" style="position:relative;z-index:1;">
+    <div>
+      <div class="page-chip" style="background:rgba(251,191,36,.15);color:#fbbf24;border-color:rgba(251,191,36,.3);">
+        <i class="bi bi-shield-lock"></i> Admin Panel
+      </div>
+      <h2>Platform Overview</h2>
+      <p>User management &amp; system-wide statistics</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a href="{% url 'admin_users' %}" class="btn" style="background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.2);">
+        <i class="bi bi-people"></i> Manage Users
+      </a>
+      <a href="{% url 'admin_scans' %}" class="btn" style="background:rgba(255,255,255,.06);color:rgba(255,255,255,.8);border:1px solid rgba(255,255,255,.12);">
+        <i class="bi bi-search"></i> All Scans
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <div class="card stat-card stat-primary border-0 h-100">
+      <div class="card-body d-flex align-items-center gap-3 p-4">
+        <div class="stat-icon-wrap"><i class="bi bi-people-fill"></i></div>
+        <div>
+          <div class="stat-value">{{ stats.total_users }}</div>
+          <div class="stat-label">Total Users</div>
+          <div class="stat-sub" style="color:var(--c-success);">{{ stats.active_users }} active (30d)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="card stat-card stat-success border-0 h-100">
+      <div class="card-body d-flex align-items-center gap-3 p-4">
+        <div class="stat-icon-wrap"><i class="bi bi-search"></i></div>
+        <div>
+          <div class="stat-value">{{ stats.total_scans }}</div>
+          <div class="stat-label">Total Scans</div>
+          {% if stats.running_scans %}<div class="stat-sub" style="color:var(--c-warning);">{{ stats.running_scans }} running</div>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="card stat-card stat-info border-0 h-100">
+      <div class="card-body d-flex align-items-center gap-3 p-4">
+        <div class="stat-icon-wrap"><i class="bi bi-person-lines-fill"></i></div>
+        <div>
+          <div class="stat-value">{{ stats.total_leads }}</div>
+          <div class="stat-label">Total Leads</div>
+          <div class="stat-sub" style="color:var(--c-text-muted);">P1:{{ stats.p1_leads }} P2:{{ stats.p2_leads }} P3:{{ stats.p3_leads }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="card stat-card stat-warning border-0 h-100">
+      <div class="card-body d-flex align-items-center gap-3 p-4">
+        <div class="stat-icon-wrap"><i class="bi bi-envelope-check-fill"></i></div>
+        <div>
+          <div class="stat-value">{{ stats.leads_with_email }}</div>
+          <div class="stat-label">With Email</div>
+          <div class="stat-sub" style="color:var(--c-text-muted);">{{ stats.leads_with_phone }} phone · {{ stats.leads_with_contacts }} contacts</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Users -->
+  <div class="col-lg-6">
+    <div class="card border-0 h-100">
+      <div class="card-header d-flex align-items-center gap-2">
+        <span class="d-flex align-items-center justify-content-center rounded-circle" style="width:28px;height:28px;background:rgba(109,40,217,.12);">
+          <i class="bi bi-people-fill" style="font-size:.8rem;color:var(--c-primary);"></i>
+        </span>
+        <span>All Users</span>
+        <a href="{% url 'admin_users' %}" class="ms-auto small text-decoration-none" style="color:var(--c-text-muted);">View all →</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+          <thead><tr>
+            <th>User</th>
+            <th class="text-center">Scans</th>
+            <th class="text-center">Leads</th>
+            <th>Last Scan</th>
+            <th>Role</th>
+          </tr></thead>
+          <tbody>
+            {% for u in users|slice:":10" %}
+            <tr>
+              <td>
+                <a href="{% url 'admin_user_detail' u.id %}" class="fw-semibold text-decoration-none" style="color:var(--c-primary);">{{ u.username }}</a>
+                {% if not u.is_active %}<span class="badge bg-danger ms-1" style="font-size:.58rem;">Inactive</span>{% endif %}
+              </td>
+              <td class="text-center">{{ u.scan_count }}</td>
+              <td class="text-center">{{ u.lead_count }}</td>
+              <td style="color:var(--c-text-muted);">{{ u.last_scan|date:"M d, Y"|default:"—" }}</td>
+              <td>
+                {% if u.is_superuser %}<span class="badge bg-danger">Super</span>
+                {% elif u.is_staff %}<span class="badge bg-warning text-dark">Staff</span>
+                {% else %}<span class="badge bg-secondary">User</span>{% endif %}
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center py-3" style="color:var(--c-text-muted);">No users yet</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent Scans -->
+  <div class="col-lg-6">
+    <div class="card border-0 h-100">
+      <div class="card-header d-flex align-items-center gap-2">
+        <span class="d-flex align-items-center justify-content-center rounded-circle" style="width:28px;height:28px;background:rgba(2,132,199,.1);">
+          <i class="bi bi-search" style="font-size:.8rem;color:var(--c-info);"></i>
+        </span>
+        <span>Recent Scans</span>
+        <a href="{% url 'admin_scans' %}" class="ms-auto small text-decoration-none" style="color:var(--c-text-muted);">View all →</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+          <thead><tr>
+            <th>Scan #</th>
+            <th>User</th>
+            <th>Keywords</th>
+            <th class="text-center">Leads</th>
+            <th>Status</th>
+          </tr></thead>
+          <tbody>
+            {% for scan in recent_scans %}
+            <tr>
+              <td>
+                <a href="{% url 'leads:scan_detail' scan.id %}" class="fw-bold text-decoration-none" style="color:var(--c-primary);">#{{ scan.scan_number|default:scan.id }}</a>
+              </td>
+              <td style="color:var(--c-text-muted);">{{ scan.user.username|default:"—" }}</td>
+              <td style="color:var(--c-text-muted);">{{ scan.keywords_display|truncatechars:28 }}</td>
+              <td class="text-center fw-bold">{{ scan.total_leads_found }}</td>
+              <td>
+                {% if scan.status == "completed" %}<span class="badge bg-success">Done</span>
+                {% elif scan.status == "running" %}<span class="badge bg-primary">Running</span>
+                {% elif scan.status == "failed" %}<span class="badge bg-danger">Failed</span>
+                {% else %}<span class="badge bg-secondary">Pending</span>{% endif %}
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center py-3" style="color:var(--c-text-muted);">No scans yet</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

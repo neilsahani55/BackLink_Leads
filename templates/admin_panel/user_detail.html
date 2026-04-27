@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Admin — {{ target_user.username }}{% endblock %}
+{% block content %}
+
+<!-- Breadcrumb -->
+<nav aria-label="breadcrumb" class="mb-3"><ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{% url 'admin_overview' %}">Admin Panel</a></li>
+    <li class="breadcrumb-item"><a href="{% url 'admin_users' %}">Users</a></li>
+    <li class="breadcrumb-item active">{{ target_user.username }}</li>
+</ol></nav>
+
+<!-- User Card -->
+<div class="card border-0 mb-4">
+    <div class="card-body p-4">
+        <div class="d-flex flex-wrap align-items-center gap-4">
+            <!-- Avatar -->
+            <div class="flex-shrink-0 d-flex align-items-center justify-content-center rounded-circle"
+                 style="width:72px;height:72px;background:linear-gradient(135deg,var(--klf-primary),var(--klf-accent));">
+                <i class="bi bi-person-fill fs-2 text-white"></i>
+            </div>
+
+            <!-- Info -->
+            <div class="flex-grow-1">
+                <h4 class="mb-1 fw-bold">
+                    {{ target_user.username }}
+                    {% if not target_user.is_active %}<span class="badge bg-danger ms-2">Inactive</span>{% endif %}
+                    {% if target_user.is_superuser %}<span class="badge bg-danger ms-1">Superuser</span>
+                    {% elif target_user.is_staff %}<span class="badge bg-warning text-dark ms-1">Staff</span>{% endif %}
+                </h4>
+                <p class="text-muted small mb-0">
+                    <i class="bi bi-envelope me-1"></i>{{ target_user.email|default:"No email" }}
+                    &nbsp;&middot;&nbsp;
+                    <i class="bi bi-calendar me-1"></i>Joined {{ target_user.date_joined|date:"M d, Y" }}
+                </p>
+            </div>
+
+            <!-- Actions -->
+            {% if target_user != request.user %}
+            <div class="d-flex gap-2 flex-wrap">
+                <form method="post" action="{% url 'admin_toggle_user' target_user.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn {% if target_user.is_active %}btn-outline-warning{% else %}btn-outline-success{% endif %}">
+                        <i class="bi bi-person-{% if target_user.is_active %}dash{% else %}check{% endif %} me-1"></i>
+                        {% if target_user.is_active %}Deactivate{% else %}Activate{% endif %}
+                    </button>
+                </form>
+                {% if not target_user.is_superuser %}
+                <form method="post" action="{% url 'admin_make_staff' target_user.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn {% if target_user.is_staff %}btn-outline-danger{% else %}btn-outline-info{% endif %}">
+                        <i class="bi bi-shield-{% if target_user.is_staff %}dash{% else %}plus{% endif %} me-1"></i>
+                        {% if target_user.is_staff %}Remove Staff{% else %}Make Staff{% endif %}
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Stats -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-2">
+        <div class="card stat-card border-0 text-center">
+            <div class="card-body py-3">
+                <div class="fs-3 fw-bold">{{ stats.total_scans }}</div>
+                <div class="small text-muted">Scans</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card stat-card border-0 text-center">
+            <div class="card-body py-3">
+                <div class="fs-3 fw-bold">{{ stats.total_leads }}</div>
+                <div class="small text-muted">Leads</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card stat-card stat-success border-0 text-center">
+            <div class="card-body py-3">
+                <div class="fs-3 fw-bold text-success">{{ stats.p1_leads }}</div>
+                <div class="small text-muted">P1 Leads</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card stat-card stat-info border-0 text-center">
+            <div class="card-body py-3">
+                <div class="fs-3 fw-bold text-info">{{ stats.with_email }}</div>
+                <div class="small text-muted">With Email</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card stat-card stat-warning border-0 text-center">
+            <div class="card-body py-3">
+                <div class="fs-3 fw-bold text-warning">{{ stats.with_phone }}</div>
+                <div class="small text-muted">With Phone</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card stat-card stat-primary border-0 text-center">
+            <div class="card-body py-3">
+                <div class="fs-3 fw-bold text-primary">{{ stats.contacted }}</div>
+                <div class="small text-muted">Contacted</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Scans -->
+<div class="card border-0">
+    <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-search text-secondary"></i>
+        <span class="fw-bold">Scans by {{ target_user.username }}</span>
+        <span class="badge bg-secondary ms-1">{{ stats.total_scans }}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Keywords</th>
+                    <th class="text-center">Leads</th>
+                    <th class="text-center">P1</th>
+                    <th class="text-center">Email</th>
+                    <th>Created</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for scan in scans %}
+                <tr>
+                    <td><strong class="text-primary">#{{ scan.scan_number|default:scan.id }}</strong></td>
+                    <td class="small text-muted">{{ scan.keywords_display|truncatechars:50 }}</td>
+                    <td class="text-center fw-semibold">{{ scan.lead_count }}</td>
+                    <td class="text-center">{{ scan.p1_count }}</td>
+                    <td class="text-center">{{ scan.email_count }}</td>
+                    <td class="small text-muted">{{ scan.created_at|date:"M d, Y H:i" }}</td>
+                    <td>
+                        {% if scan.status == "completed" %}<span class="badge bg-success">Done</span>
+                        {% elif scan.status == "running" %}<span class="badge bg-info">Running</span>
+                        {% elif scan.status == "failed" %}<span class="badge bg-danger">Failed</span>
+                        {% else %}<span class="badge bg-secondary">Pending</span>{% endif %}
+                    </td>
+                    <td>
+                        <a href="{% url 'leads:scan_detail' scan.id %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-center text-muted py-4">No scans yet</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

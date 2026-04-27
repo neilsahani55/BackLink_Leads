@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% load lead_extras %}
+{% load humanize %}
+
+{% block title %}Leads — Scan #{{ scan.id }}{% endblock %}
+
+{% block content %}
+<!-- Hero -->
+<div class="page-hero mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3" style="position:relative;z-index:1;">
+    <div>
+      <div class="page-chip"><i class="bi bi-funnel"></i> Filter Leads</div>
+      <h2>Filter Leads</h2>
+      <p>Scan #{{ scan.scan_number|default:scan.id }} &middot; <strong>{{ total_count }}</strong> results</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a href="{% url 'leads:export_xlsx' scan.id %}" class="btn btn-sm" style="background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.25);"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+      <a href="{% url 'leads:export_csv' scan.id %}" class="btn btn-sm" style="background:rgba(255,255,255,.08);color:rgba(255,255,255,.85);border:1px solid rgba(255,255,255,.15);"><i class="bi bi-filetype-csv"></i> CSV</a>
+      <a href="{% url 'leads:scan_detail' scan.id %}" class="btn btn-sm" style="background:rgba(255,255,255,.06);color:rgba(255,255,255,.75);border:1px solid rgba(255,255,255,.12);"><i class="bi bi-arrow-left"></i> Back</a>
+    </div>
+  </div>
+</div>
+
+<!-- Filters -->
+<div class="card border-0 mb-4">
+    <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-sliders text-primary"></i>
+        <span class="fw-bold">Filters</span>
+    </div>
+    <div class="card-body">
+        <form method="get">
+            <div class="row g-3">
+                <div class="col-6 col-md-2">
+                    <label class="form-label">Priority</label>
+                    <select name="priority" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        <option value="P1" {% if current_priority == "P1" %}selected{% endif %}>P1</option>
+                        <option value="P2" {% if current_priority == "P2" %}selected{% endif %}>P2</option>
+                        <option value="P3" {% if current_priority == "P3" %}selected{% endif %}>P3</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label">Has Email</label>
+                    <select name="has_email" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        <option value="yes" {% if current_has_email == "yes" %}selected{% endif %}>Yes</option>
+                        <option value="no" {% if current_has_email == "no" %}selected{% endif %}>No</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label">Email Quality</label>
+                    <select name="email_status" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        <option value="verified" {% if current_email_status == "verified" %}selected{% endif %}>Verified</option>
+                        <option value="likely_valid" {% if current_email_status == "likely_valid" %}selected{% endif %}>Likely Valid</option>
+                        <option value="pattern" {% if current_email_status == "pattern" %}selected{% endif %}>Pattern Only</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label">Domain Type</label>
+                    <select name="domain_type" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        <option value="vendor" {% if current_domain_type == "vendor" %}selected{% endif %}>Vendor</option>
+                        <option value="editorial" {% if current_domain_type == "editorial" %}selected{% endif %}>Editorial</option>
+                        <option value="news" {% if current_domain_type == "news" %}selected{% endif %}>News</option>
+                        <option value="directory" {% if current_domain_type == "directory" %}selected{% endif %}>Directory</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label">Outreach</label>
+                    <select name="outreach" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        <option value="new" {% if current_outreach == "new" %}selected{% endif %}>New</option>
+                        <option value="contacted" {% if current_outreach == "contacted" %}selected{% endif %}>Contacted</option>
+                        <option value="replied" {% if current_outreach == "replied" %}selected{% endif %}>Replied</option>
+                        <option value="interested" {% if current_outreach == "interested" %}selected{% endif %}>Interested</option>
+                        <option value="converted" {% if current_outreach == "converted" %}selected{% endif %}>Converted</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label">Search</label>
+                    <input type="text" name="q" class="form-control form-control-sm" placeholder="Domain / email…" value="{{ current_search }}">
+                </div>
+            </div>
+            <div class="d-flex gap-2 mt-3 align-items-center flex-wrap">
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Apply</button>
+                <a href="{% url 'leads:lead_list' scan.id %}" class="btn btn-outline-secondary btn-sm">Clear</a>
+                <div class="ms-auto">
+                    <select name="per_page" class="form-select form-select-sm" style="width:120px;" onchange="this.form.submit()">
+                        <option value="25" {% if per_page == 25 %}selected{% endif %}>25 / page</option>
+                        <option value="50" {% if per_page == 50 %}selected{% endif %}>50 / page</option>
+                        <option value="100" {% if per_page == 100 %}selected{% endif %}>100 / page</option>
+                        <option value="250" {% if per_page == 250 %}selected{% endif %}>250 / page</option>
+                    </select>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Results -->
+<div class="card border-0">
+    <div class="card-body p-0">
+        {% if leads %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+                <thead>
+                    <tr>
+                        <th style="width:60px;">Priority</th>
+                        <th style="width:50px;">Score</th>
+                        <th>Business</th>
+                        <th>Email</th>
+                        <th style="width:50px;">LinkedIn</th>
+                        <th style="width:110px;">Keyword</th>
+                        <th style="width:100px;">Outreach</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for lead in leads %}
+                    <tr>
+                        <td>
+                            <span class="badge {% if lead.priority == 'P1' %}bg-success{% elif lead.priority == 'P2' %}bg-warning text-dark{% else %}bg-danger{% endif %}">
+                                {{ lead.priority }}
+                            </span>
+                        </td>
+                        <td class="fw-semibold">{{ lead.relevance_score }}</td>
+                        <td>
+                            <div class="fw-semibold text-truncate" style="max-width:220px;" title="{{ lead.business_name|default:lead.domain }}">
+                                {{ lead.business_name|default:lead.domain|truncatechars:35 }}
+                            </div>
+                            <div class="text-muted" style="font-size:.75rem;">{{ lead.domain }}</div>
+                        </td>
+                        <td>
+                            {% if lead.verified_email %}
+                            <a href="mailto:{{ lead.verified_email }}" class="text-decoration-none">
+                                <i class="bi bi-envelope-fill text-success me-1"></i>{{ lead.verified_email|truncatechars:30 }}
+                            </a>
+                            {% if lead.email_status == "verified" %}<span class="badge bg-success badge-sm ms-1">V</span>
+                            {% elif lead.email_status == "pattern" %}<span class="badge bg-warning text-dark badge-sm ms-1">P</span>
+                            {% endif %}
+                            {% else %}<span class="text-muted">—</span>{% endif %}
+                        </td>
+                        <td class="text-center">
+                            {% if lead.linkedin_url %}
+                            <a href="{{ lead.linkedin_url }}" target="_blank" class="text-primary"><i class="bi bi-linkedin fs-5"></i></a>
+                            {% else %}<span class="text-muted">—</span>{% endif %}
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border text-truncate d-block" style="max-width:100px;" title="{{ lead.matched_keyword }}">
+                                {{ lead.matched_keyword|truncatechars:16 }}
+                            </span>
+                        </td>
+                        <td class="text-muted small">{{ lead.get_outreach_status_display }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        {% if page_obj.paginator.num_pages > 1 %}
+        <div class="d-flex flex-wrap justify-content-between align-items-center p-3 border-top gap-2">
+            <div class="small text-muted">
+                Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }}
+            </div>
+            <nav>
+                <ul class="pagination pagination-sm mb-0">
+                    {% if page_obj.has_previous %}
+                    <li class="page-item"><a class="page-link" href="?{% if current_priority %}priority={{ current_priority }}&{% endif %}{% if current_has_email %}has_email={{ current_has_email }}&{% endif %}page=1">&laquo;</a></li>
+                    <li class="page-item"><a class="page-link" href="?{% if current_priority %}priority={{ current_priority }}&{% endif %}{% if current_has_email %}has_email={{ current_has_email }}&{% endif %}page={{ page_obj.previous_page_number }}">‹</a></li>
+                    {% endif %}
+                    <li class="page-item active"><span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+                    {% if page_obj.has_next %}
+                    <li class="page-item"><a class="page-link" href="?{% if current_priority %}priority={{ current_priority }}&{% endif %}{% if current_has_email %}has_email={{ current_has_email }}&{% endif %}page={{ page_obj.next_page_number }}">›</a></li>
+                    <li class="page-item"><a class="page-link" href="?{% if current_priority %}priority={{ current_priority }}&{% endif %}{% if current_has_email %}has_email={{ current_has_email }}&{% endif %}page={{ page_obj.paginator.num_pages }}">&raquo;</a></li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+
+        {% else %}
+        <div class="text-center py-5 px-3">
+            <i class="bi bi-search display-4 text-muted opacity-25"></i>
+            <h5 class="text-muted mt-3">No leads match your filters</h5>
+            <a href="{% url 'leads:lead_list' scan.id %}" class="btn btn-outline-primary mt-2 btn-sm">Clear Filters</a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
